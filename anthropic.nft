@@ -39,6 +39,7 @@ table inet block_anthropic {
 
     chain input {
         type filter hook input priority -10; policy accept;
+        ct state established,related accept
         ip saddr @source_ipv4 counter drop
         ip6 saddr @source_ipv6 counter drop
     }

@@ -1,0 +1,26 @@
+# Generated from data/anthropic.json; update with data/update.py.
+# Import this file in your Caddyfile, then add `import block_anthropic` inside a site block.
+(block_anthropic) {
+	@anthropic {
+		remote_ip 34.152.124.140/32
+		remote_ip 34.153.21.190/32
+		remote_ip 34.162.27.34/32
+		remote_ip 34.162.86.102/32
+		remote_ip 34.162.90.102/32
+		remote_ip 34.162.111.78/32
+		remote_ip 34.162.153.71/32
+		remote_ip 34.162.191.81/32
+		remote_ip 34.162.230.222/32
+		remote_ip 34.162.244.71/32
+		remote_ip 34.186.252.4/32
+		remote_ip 136.79.143.251/32
+		remote_ip 136.83.20.215/32
+		remote_ip 153.61.208.0/20
+		remote_ip 160.79.104.0/21
+		remote_ip 209.249.57.0/24
+		remote_ip 216.73.216.0/22
+		remote_ip 2607:6bc0::/48
+		remote_ip 2607:6bc0:11::/48
+	}
+	respond @anthropic 403
+}

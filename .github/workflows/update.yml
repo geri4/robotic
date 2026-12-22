@@ -5,8 +5,7 @@ on:
     - cron: '17 3 * * 1'
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: update-blocklists
@@ -16,6 +15,9 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -29,16 +31,65 @@ jobs:
         run: |
           python3 data/update.py
           python3 data/update.py --check
+          python3 -m unittest discover -s tests -v
 
-      - name: Commit changes
+      - name: Validate nftables syntax
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nftables
+          sudo nft --check --file anthropic.nft
+
+      - name: Open or update pull request
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git add -- data/anthropic.json data/ips.txt anthropic.nft cloudflare/sources.csv cloudflare/rule.txt cloudflare/rule-inline.txt
+          git add -- \
+            data/anthropic.json \
+            data/ips.txt \
+            data/crawlers.txt \
+            data/services.txt \
+            data/asns.txt \
+            anthropic.nft \
+            cloudflare/sources.csv \
+            cloudflare/rule.txt \
+            cloudflare/rule-inline.txt \
+            nginx/block-anthropic.conf \
+            caddy/block-anthropic.caddy
+
           if git diff --cached --quiet; then
+            echo "No changes to commit."
             exit 0
           fi
+
+          BRANCH="bot/update-blocklists"
+          DIFF_SUMMARY="$(git diff --cached -U0 -- data/ips.txt | grep -E '^[+-][^+-]' || true)"
+          {
+            echo "Automated weekly refresh of Anthropic source data and blocklist exports."
+            echo ""
+            echo "### Prefix diff (\`data/ips.txt\`)"
+            echo '```diff'
+            if [ -n "$DIFF_SUMMARY" ]; then
+              echo "$DIFF_SUMMARY"
+            else
+              echo "(no net change in collapsed prefix list)"
+            fi
+            echo '```'
+          } > /tmp/pr-body.md
+
+          git checkout -B "$BRANCH"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Update Anthropic blocklists'
-          git push origin "HEAD:$DEFAULT_BRANCH"
+          git push --force origin "HEAD:$BRANCH"
+
+          EXISTING_PR="$(gh pr list --head "$BRANCH" --base "$DEFAULT_BRANCH" --state open --json number --jq '.[0].number')"
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --body-file /tmp/pr-body.md
+          else
+            gh pr create \
+              --base "$DEFAULT_BRANCH" \
+              --head "$BRANCH" \
+              --title "Update Anthropic blocklists" \
+              --body-file /tmp/pr-body.md
+          fi
